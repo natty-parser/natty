@@ -4,7 +4,6 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.Serializable;
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -108,7 +107,7 @@ public class Parser implements Serializable {
   public Parser(TimeZone defaultTimeZone, Clock clock) {
     this(
       clock.withZone(CalendarSource.getZoneId(defaultTimeZone, clock.instant())),
-      customTimeZone(defaultTimeZone)
+      CalendarSource.customTimeZone(defaultTimeZone)
     );
   }
 
@@ -147,14 +146,6 @@ public class Parser implements Serializable {
   public Clock getClock() {
     return _clock;
 
-  }
-
-  private static TimeZone customTimeZone(TimeZone timeZone) {
-    try {
-      return TimeZone.getTimeZone(timeZone.toZoneId()).hasSameRules(timeZone) ? null : timeZone;
-    } catch (DateTimeException e) {
-      return timeZone;
-    }
   }
 
   private TimeZone getTimeZone() {

@@ -20,27 +20,42 @@ import java.util.TimeZone;
  */
 public class CalendarSource {
   private ZonedDateTime referenceDate;
-  private TimeZone timeZone;
+
+  /**
+   * Only set if the time zone has rules that cannot be represented by the {@link ZoneId} of {@link #referenceDate}
+   * (e.g. a {@link java.util.SimpleTimeZone} with custom daylight saving rules).
+   */
+  private TimeZone customTimeZone;
 
   CalendarSource() {
     this(ZonedDateTime.now());
   }
   CalendarSource(ZonedDateTime referenceDate) {
     this.referenceDate = referenceDate;
-    this.timeZone = TimeZone.getTimeZone(referenceDate.getZone());
   }
   CalendarSource(Instant referenceDate) {
     this(referenceDate.atZone(ZoneId.systemDefault()));
   }
 
   TimeZone getTimeZone() {
-    return timeZone;
+    return customTimeZone != null ? customTimeZone : TimeZone.getTimeZone(referenceDate.getZone());
   }
 
-  void  setTimeZone(TimeZone timeZone) {
-    this.timeZone = timeZone;
+  void setTimeZone(TimeZone timeZone) {
+    this.referenceDate = referenceDate.withZoneSameInstant(getZoneId(timeZone, referenceDate.toInstant()));
+    this.customTimeZone = customTimeZone(timeZone);
   }
 
+  /**
+   * @return the given time zone if its rules cannot be represented by a {@link ZoneId}, otherwise {@code null}
+   */
+  static TimeZone customTimeZone(TimeZone timeZone) {
+    try {
+      return TimeZone.getTimeZone(timeZone.toZoneId()).hasSameRules(timeZone) ? null : timeZone;
+    } catch (DateTimeException e) {
+      return timeZone;
+    }
+  }
 
   public GregorianCalendar getCurrentCalendar() {
     if (referenceDate == null) {
@@ -55,6 +70,12 @@ public class CalendarSource {
 
   static ZonedDateTime toZonedDateTime(GregorianCalendar calendar) {
     try {
+      TimeZone timeZone = calendar.getTimeZone();
+      ZoneId zoneId = timeZone.toZoneId();
+      if (!TimeZone.getTimeZone(zoneId).hasSameRules(timeZone)) {
+        int offset = timeZone.getOffset(calendar.getTimeInMillis()) / 1000;
+        return calendar.toInstant().atZone(ZoneOffset.ofTotalSeconds(offset));
+      }
       return calendar.toZonedDateTime();
     } catch (DateTimeException e) {
       return calendar.toInstant().atZone(getZoneId(calendar));
