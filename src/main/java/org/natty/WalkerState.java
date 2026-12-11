@@ -1,7 +1,6 @@
 package org.natty;
 
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.Temporal;
 import java.util.ArrayList;
@@ -66,14 +65,23 @@ public class WalkerState {
    * the next hour from the current time
    */
   public WalkerState() {
-    this(ZonedDateTime.now());
+    this(new CalendarSource());
   }
+
+  /**
+   * @param referenceDate the reference date, which is interpreted in the JVM's default {@link TimeZone} until
+   *                      {@link #setTimeZone(TimeZone)} is called
+   */
   public WalkerState(Date referenceDate) {
-    this(Instant.ofEpochMilli(referenceDate.getTime()).atZone(ZoneId.systemDefault()));
+    this(new CalendarSource(referenceDate));
   }
 
   public WalkerState(ZonedDateTime referenceDate) {
-    calendarSource = new CalendarSource(referenceDate);
+    this(new CalendarSource(referenceDate));
+  }
+
+  private WalkerState(CalendarSource calendarSource) {
+    this.calendarSource = calendarSource;
     resetCalendar();
     _dateGroup = new DateGroup();
   }
@@ -607,12 +615,14 @@ public class WalkerState {
 
     // look up a suitable period of occurrences
     final boolean forwards = direction.equals(DIR_RIGHT);
-    ZoneId zoneId = CalendarSource.getZoneId(calendarSource.getTimeZone(), cal.toInstant());
+    TimeZone timeZone = calendarSource.getTimeZone();
     Map<Integer, Date> dates = EventSearcherService.INSTANCE
-      .findEvents(Range.fromYear(currentYear, forwards), zoneId, eventSummary)
+      .findEventInstants(Range.fromYear(currentYear, forwards), timeZone, eventSummary)
       .limit(10)
       .collect(Collectors.toMap((d) -> {
-        return d.atZone(zoneId).getYear();
+        Calendar c = new GregorianCalendar(timeZone);
+        c.setTimeInMillis(d.toEpochMilli());
+        return c.get(Calendar.YEAR);
       }, Date::from));
 
 
@@ -674,7 +684,7 @@ public class WalkerState {
    * or null if not present.
    */
   private Date seasonalDate(String eventSummary, int year) {
-    Instant instant = EventSearcherService.INSTANCE.findEvents(Range.ofYear(year), CalendarSource.getZoneId(calendarSource.getTimeZone(), _calendar.toInstant()), eventSummary).findFirst().orElse(null);
+    Instant instant = EventSearcherService.INSTANCE.findEventInstants(Range.ofYear(year), calendarSource.getTimeZone(), eventSummary).findFirst().orElse(null);
     return instant == null ? null : Date.from(instant);
   }
 

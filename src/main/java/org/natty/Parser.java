@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.Temporal;
@@ -130,14 +131,22 @@ public class Parser implements Serializable {
    * @since 1.2.0
    */
   public Parser(String now, String zoneId) {
-    this(now, zoneId == null || zoneId.isEmpty() ? ZoneId.systemDefault() : ZoneId.of(zoneId));
+    this(now, zoneId == null || zoneId.isEmpty() ? TimeZone.getDefault() : TimeZone.getTimeZone(ZoneId.of(zoneId)));
   }
 
   /**
-   * @since 1.2.0
+   * Private, so a {@code null} zone id still resolves to {@link #Parser(String, String)}
    */
-  public Parser(String now, ZoneId zoneId) {
-    this(now == null || now.isEmpty() ? Clock.system(zoneId) : Clock.fixed(parse(now, zoneId), zoneId));
+  private Parser(String now, TimeZone timeZone) {
+    this(timeZone, clock(now, timeZone));
+  }
+
+  private static Clock clock(String now, TimeZone timeZone) {
+    if (now == null || now.isEmpty()) {
+      return Clock.systemUTC();
+    }
+    Instant reference = Instant.now();
+    return Clock.fixed(parse(now, CalendarSource.getZoneId(timeZone, reference)), ZoneOffset.UTC);
   }
 
   /**
@@ -194,10 +203,10 @@ public class Parser implements Serializable {
   }
 
   /**
-   * Creates a new parser with no explicit default time zone (default will be {@link ZoneId#systemDefault()})
+   * Creates a new parser with no explicit default time zone (default will be {@link TimeZone#getDefault()})
    */
   public Parser() {
-    this(ZoneId.systemDefault());
+    this(TimeZone.getDefault());
   }
 
   /**

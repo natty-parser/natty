@@ -5,8 +5,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.Year;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.Temporal;
 import java.util.Date;
+import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +53,18 @@ public class EventSearcherService implements EventSearcher<Temporal> {
    */
   @Deprecated
   public Stream<Instant> findEvents(Range<Year> range, TimeZone timeZone, String eventSummary) {
-    return findEvents(range, timeZone.toZoneId(), eventSummary);
+    return findEventInstants(range, timeZone, eventSummary);
+  }
+
+  /**
+   * Like {@link #findEvents(Range, ZoneId, String)}, but dates are converted using the rules of the given
+   * {@link TimeZone}, which may be custom ones that cannot be represented by a {@link ZoneId}.
+   */
+  Stream<Instant> findEventInstants(Range<Year> range, TimeZone timeZone, String eventSummary) {
+    return findEvents(range, eventSummary)
+      .map(t -> toInstant(t, timeZone))
+      .filter(Optional::isPresent)
+      .map(Optional::get);
   }
 
   /**
@@ -80,6 +93,17 @@ public class EventSearcherService implements EventSearcher<Temporal> {
     }
   }
 
+
+  Optional<Instant> toInstant(Temporal date, TimeZone timeZone) {
+    if (date instanceof LocalDate) {
+      LocalDate localDate = (LocalDate) date;
+      GregorianCalendar calendar = new GregorianCalendar(timeZone);
+      calendar.clear();
+      calendar.set(localDate.getYear(), localDate.getMonthValue() - 1, localDate.getDayOfMonth());
+      return Optional.of(calendar.toInstant());
+    }
+    return toInstant(date, ZoneOffset.UTC); // the zone is not used for the other types
+  }
 
   public <T extends Temporal, E extends EventSearcher<T>> Stream<E> getEventSearchers(Class<E> eventSearcherClass) {
     Spliterator<? extends EventSearcher> splitIterator = Spliterators.spliteratorUnknownSize(loader.iterator(), Spliterator.ORDERED);

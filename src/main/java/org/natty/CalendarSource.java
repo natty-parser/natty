@@ -27,14 +27,37 @@ public class CalendarSource {
    */
   private TimeZone customTimeZone;
 
-  CalendarSource() {
-    this(ZonedDateTime.now());
+  /**
+   * A calendar source for the current time, in the JVM's default {@link TimeZone}
+   */
+  public CalendarSource() {
+    this(Instant.now(), TimeZone.getDefault());
   }
+
+  /**
+   * A calendar source for the given reference date, in the JVM's default {@link TimeZone}
+   */
+  public CalendarSource(Date referenceDate) {
+    this(referenceDate == null ? null : Instant.ofEpochMilli(referenceDate.getTime()), TimeZone.getDefault());
+  }
+
   CalendarSource(ZonedDateTime referenceDate) {
     this.referenceDate = referenceDate;
   }
+
   CalendarSource(Instant referenceDate) {
-    this(referenceDate.atZone(ZoneId.systemDefault()));
+    this(referenceDate, TimeZone.getDefault());
+  }
+
+  /**
+   * The time zone may be a custom one, which cannot be represented by a {@link ZoneId}; it then falls back to its
+   * offset at the reference instant, while its rules are kept for calendar arithmetic.
+   */
+  CalendarSource(Instant referenceDate, TimeZone timeZone) {
+    if (referenceDate != null) {
+      this.referenceDate = referenceDate.atZone(getZoneId(timeZone, referenceDate));
+      this.customTimeZone = customTimeZone(timeZone);
+    }
   }
 
   TimeZone getTimeZone() {

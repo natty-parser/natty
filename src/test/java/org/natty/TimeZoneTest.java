@@ -118,4 +118,57 @@ public class TimeZoneTest extends AbstractTest {
     assertEquals(Date.from(Instant.parse("2012-07-20T08:00:00Z")), dates.get(0));
     assertEquals(Date.from(Instant.parse("2012-07-20T09:00:00Z")), dates.get(1));
   }
+
+  /**
+   * UTC-5 in winter, UTC-4 in summer, with an id that cannot be resolved to a {@link ZoneId}
+   */
+  private static TimeZone customEasternTime() {
+    return new SimpleTimeZone(
+      -5 * 60 * 60 * 1000,
+      "ApplicationZone",
+      Calendar.MARCH, 8, -Calendar.SUNDAY, 2 * 60 * 60 * 1000,
+      Calendar.NOVEMBER, 1, -Calendar.SUNDAY, 2 * 60 * 60 * 1000,
+      60 * 60 * 1000);
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  public void testHolidayInCustomDaylightSavingZone() {
+    TimeZone timeZone = customEasternTime();
+    Parser parser = new Parser(timeZone);
+    Date reference = Date.from(Instant.parse("2012-07-15T12:00:00Z"));
+
+    for (String input : new String[] {"veterans day", "veterans day 2012"}) {
+      Calendar calendar = Calendar.getInstance(timeZone);
+      calendar.setTime(parser.parse(input, reference).get(0).getDates().get(0));
+      assertEquals(input, 2012, calendar.get(Calendar.YEAR));
+      assertEquals(input, Calendar.NOVEMBER, calendar.get(Calendar.MONTH));
+      assertEquals(input, 11, calendar.get(Calendar.DAY_OF_MONTH));
+    }
+  }
+
+  @Test
+  public void testCustomJvmDefaultTimeZone() {
+    TimeZone original = TimeZone.getDefault();
+    try {
+      TimeZone.setDefault(new SimpleTimeZone(60 * 60 * 1000, "ApplicationZone"));
+      Date reference = Date.from(Instant.parse("2012-01-15T12:00:00Z"));
+
+      // a configured zone is used, the unresolvable default must not get in the way
+      assertEquals(Date.from(Instant.parse("2012-01-16T10:00:00Z")),
+        new Parser(ZoneId.of("UTC")).parse("tomorrow at 10am", reference).get(0).getDates().get(0));
+      // without configured zone, the default's rules are used
+      assertEquals(Date.from(Instant.parse("2012-01-16T09:00:00Z")),
+        new Parser().parse("tomorrow at 10am", reference).get(0).getDates().get(0));
+      assertEquals(Date.from(Instant.parse("2012-01-16T09:00:00Z")),
+        new Parser("", (String) null).parse("tomorrow at 10am", reference).get(0).getDates().get(0));
+
+      // a recognized id, but different rules
+      TimeZone.setDefault(new SimpleTimeZone(60 * 60 * 1000, "UTC"));
+      assertEquals(Date.from(Instant.parse("2012-01-16T09:00:00Z")),
+        new Parser().parse("tomorrow at 10am", reference).get(0).getDates().get(0));
+    } finally {
+      TimeZone.setDefault(original);
+    }
+  }
 }

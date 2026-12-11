@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Date;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.logging.Logger;
 
 import static org.junit.Assert.assertEquals;
@@ -195,6 +196,20 @@ public class ParserTest {
     assertEquals(ZoneId.of("Europe/Amsterdam"), parser.getClock().getZone());
     assertEquals(Instant.now().toEpochMilli(), parser.getClock().instant().toEpochMilli(), 100);
     assertEquals(Instant.now().toEpochMilli(), parser.parse("now").get(0).getInstants().get(0).toEpochMilli(), 100);
+  }
+
+  @Test
+  public void nullZoneIdMeansDefault() {
+    // must compile (no ambiguous overload) and fall back to the default zone
+    Parser parser = new Parser("", null);
+    assertEquals(TimeZone.getDefault().toZoneId(), parser.getClock().getZone());
+  }
+
+  @Test
+  public void calendarSourceIsPubliclyConstructible() {
+    Date reference = new Date(1336039200000L);
+    assertEquals(reference.getTime(), new CalendarSource(reference).getCurrentCalendar().getTimeInMillis());
+    assertEquals(System.currentTimeMillis(), new CalendarSource().getCurrentCalendar().getTimeInMillis(), 1000);
   }
 
   @Test
