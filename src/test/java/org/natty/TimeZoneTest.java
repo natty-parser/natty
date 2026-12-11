@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.SimpleTimeZone;
 import java.util.TimeZone;
@@ -84,5 +85,37 @@ public class TimeZoneTest extends AbstractTest {
       .get(0).getTemporals().get(0);
 
     assertEquals(ZoneOffset.ofHours(2), first.getOffset());
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  public void testCustomRulesWithRecognizedId() {
+    // id resolves to the registered UTC zone, but the rules are UTC+1
+    TimeZone timeZone = new SimpleTimeZone(60 * 60 * 1000, "UTC");
+    Parser parser = new Parser(timeZone);
+    Date reference = Date.from(Instant.parse("2012-01-15T00:00:00Z"));
+
+    List<Date> dates = parser.parse("12:30 or 1pm", reference).get(0).getDates();
+
+    assertEquals(Date.from(Instant.parse("2012-01-15T11:30:00Z")), dates.get(0));
+    assertEquals(Date.from(Instant.parse("2012-01-15T12:00:00Z")), dates.get(1));
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  public void testCustomTimeZoneDaylightSavingRulesDuringPropagation() {
+    TimeZone timeZone = new SimpleTimeZone(
+      60 * 60 * 1000,
+      "ApplicationZone",
+      Calendar.MARCH, -1, Calendar.SUNDAY, 2 * 60 * 60 * 1000,
+      Calendar.OCTOBER, -1, Calendar.SUNDAY, 3 * 60 * 60 * 1000,
+      60 * 60 * 1000);
+    Parser parser = new Parser(timeZone);
+    Date reference = Date.from(Instant.parse("2012-01-15T11:00:00Z"));
+
+    List<Date> dates = parser.parse("10:00 to 11:00 on July 20", reference).get(0).getDates();
+
+    assertEquals(Date.from(Instant.parse("2012-07-20T08:00:00Z")), dates.get(0));
+    assertEquals(Date.from(Instant.parse("2012-07-20T09:00:00Z")), dates.get(1));
   }
 }

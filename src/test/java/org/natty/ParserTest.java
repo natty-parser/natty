@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -194,6 +195,28 @@ public class ParserTest {
     assertEquals(ZoneId.of("Europe/Amsterdam"), parser.getClock().getZone());
     assertEquals(Instant.now().toEpochMilli(), parser.getClock().instant().toEpochMilli(), 100);
     assertEquals(Instant.now().toEpochMilli(), parser.parse("now").get(0).getInstants().get(0).toEpochMilli(), 100);
+  }
+
+  @Test
+  public void defaultNowIsNotFixed() {
+    Parser parser = new Parser("", "Europe/Amsterdam");
+    assertEquals(Clock.system(ZoneId.of("Europe/Amsterdam")), parser.getClock());
+  }
+
+  /**
+   * A parser serialized by natty 1.1 (with a {@code _defaultTimeZone} field) should keep its time zone.
+   */
+  @Test
+  public void deserializeLegacyParser() throws IOException, ClassNotFoundException {
+    Parser parser;
+    try (ObjectInputStream in = new ObjectInputStream(getClass().getResourceAsStream("parser-1.1-US-Eastern.ser"))) {
+      parser = (Parser) in.readObject();
+    }
+    assertEquals(ZoneId.of("US/Eastern"), parser.getClock().getZone());
+    Date reference = Date.from(Instant.parse("2012-01-15T12:00:00Z"));
+    assertEquals(
+      Instant.parse("2012-01-16T15:00:00Z"),
+      parser.parse("tomorrow at 10am", reference).get(0).getInstants().get(0));
   }
 
   @Test

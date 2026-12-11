@@ -55,6 +55,11 @@ public class WalkerState {
   private DateGroup _dateGroup;
   private final List<String> _amPmGivenPerCapture = new ArrayList<>();
   private final List<Boolean> _timeGivenPerCapture = new ArrayList<>();
+  /**
+   * The time zone that was in effect for each capture. Used to rebuild calendars for previous captures, so that
+   * custom {@link TimeZone} rules (which may not be representable by the captured {@link ZonedDateTime}) are retained.
+   */
+  private final List<TimeZone> _timeZonePerCapture = new ArrayList<>();
 
   /**
    * Creates a new WalkerState representing the start of
@@ -504,7 +509,7 @@ public class WalkerState {
       List<Temporal> dates = _dateGroup.getTemporals();
       if (!dates.isEmpty()) {
         for (int i = 0; i < dates.size(); i++) {
-          GregorianCalendar calendar = getCalendar(dates.get(i));
+          GregorianCalendar calendar = getCalendar(i);
           for (int field : new int[] { Calendar.DAY_OF_MONTH, Calendar.MONTH, Calendar.YEAR }) {
             calendar.set(field, _calendar.get(field));
           }
@@ -521,8 +526,7 @@ public class WalkerState {
       for (int i = 0; i < _timeGivenPerCapture.size() - 1; i++) {
         boolean timeGiven = _timeGivenPerCapture.get(i);
         if (!timeGiven) {
-          Temporal date = _dateGroup.get(i);
-          GregorianCalendar calendar = getCalendar(date);
+          GregorianCalendar calendar = getCalendar(i);
           for (int field : new int[] { Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND, Calendar.MILLISECOND}) {
             calendar.set(field, _calendar.get(field));
           }
@@ -538,8 +542,7 @@ public class WalkerState {
       for (int i = 0; i < _amPmGivenPerCapture.size() - 1; i++) {
         String amPm = _amPmGivenPerCapture.get(i);
         if (amPm == null && _timeGivenPerCapture.get(i)) {
-          Temporal date = _dateGroup.getTemporals().get(i);
-          GregorianCalendar calendar = getCalendar(date);
+          GregorianCalendar calendar = getCalendar(i);
           int hour = calendar.get(Calendar.HOUR_OF_DAY);
           if(thisAmPm.equals("am") && hour > 11) {
             calendar.set(Calendar.HOUR_OF_DAY, hour - 12);
@@ -556,6 +559,7 @@ public class WalkerState {
       _dateGroup.setRecurringUntil(_calendar.getTime());
     } else {
       _dateGroup.addZonedDateTime(toZonedDateTime(_calendar));
+      _timeZonePerCapture.add(_calendar.getTimeZone());
     }
     _firstDateInvocationInGroup = true;
   }
@@ -732,12 +736,12 @@ public class WalkerState {
     return calendarSource.getCurrentCalendar();
   }
 
-  private GregorianCalendar getCalendar(Temporal date) {
-    if (date instanceof ZonedDateTime) {
-      return GregorianCalendar.from((ZonedDateTime) date);
-    }
-    GregorianCalendar calendar = getCalendar();
-    calendar.setTime(Date.from(Instant.from(date)));
+  /**
+   * @return a calendar for the i-th captured date, in the time zone that was in effect when it was captured
+   */
+  private GregorianCalendar getCalendar(int i) {
+    GregorianCalendar calendar = new GregorianCalendar(_timeZonePerCapture.get(i));
+    calendar.setTimeInMillis(Instant.from(_dateGroup.getTemporals().get(i)).toEpochMilli());
     return calendar;
   }
 }

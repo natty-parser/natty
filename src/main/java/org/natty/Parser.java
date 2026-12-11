@@ -2,6 +2,8 @@ package org.natty;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,13 +49,13 @@ public class Parser implements Serializable {
   private static final Logger _logger = Logger.getLogger(Parser.class.getName());
 
 
-  private final Clock _clock;
+  private Clock _clock;
 
   /**
    * Only set when the parser was created with a {@link TimeZone} whose rules cannot be represented by a {@link ZoneId}
    * (e.g. a custom {@link java.util.SimpleTimeZone}).
    */
-  private final TimeZone _customTimeZone;
+  private TimeZone _customTimeZone;
 
   /**
    * Tokens that should be removed from the end any list of tokens before parsing. These are
@@ -135,9 +137,7 @@ public class Parser implements Serializable {
    * @since 1.2.0
    */
   public Parser(String now, ZoneId zoneId) {
-    this(Clock.fixed(
-      now == null || now.isEmpty() ? Instant.now() : parse(now, zoneId),
-      zoneId));
+    this(now == null || now.isEmpty() ? Clock.system(zoneId) : Clock.fixed(parse(now, zoneId), zoneId));
   }
 
   /**
@@ -146,6 +146,28 @@ public class Parser implements Serializable {
   public Clock getClock() {
     return _clock;
 
+  }
+
+  /**
+   * Parsers serialized before 1.2.0 have a {@code _defaultTimeZone} field, which is migrated to the current
+   * representation, the same way {@link #Parser(TimeZone, Clock)} does.
+   */
+  private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+    ObjectInputStream.GetField fields = in.readFields();
+    _clock = (Clock) fields.get("_clock", null);
+    TimeZone legacyTimeZone = null;
+    try {
+      legacyTimeZone = (TimeZone) fields.get("_defaultTimeZone", null);
+    } catch (IllegalArgumentException e) {
+      // not a legacy stream
+    }
+    if (legacyTimeZone != null) {
+      Clock clock = _clock == null ? Clock.systemUTC() : _clock;
+      _clock = clock.withZone(CalendarSource.getZoneId(legacyTimeZone, clock.instant()));
+      _customTimeZone = CalendarSource.customTimeZone(legacyTimeZone);
+    } else {
+      _customTimeZone = (TimeZone) fields.get("_customTimeZone", null);
+    }
   }
 
   private TimeZone getTimeZone() {
