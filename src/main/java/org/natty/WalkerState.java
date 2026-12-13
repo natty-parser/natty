@@ -585,6 +585,13 @@ public class WalkerState {
    */
   public void clearDateGroup() {
     _dateGroup = new DateGroup();
+    _amPmGivenPerCapture.clear();
+    _timeGivenPerCapture.clear();
+    _timeZonePerCapture.clear();
+    _firstDateInvocationInGroup = true;
+    _timeGivenInGroup = false;
+    _dateGivenInGroup = false;
+    _updatePreviousDates = false;
   }
 
   /**

@@ -171,4 +171,23 @@ public class TimeZoneTest extends AbstractTest {
       TimeZone.setDefault(original);
     }
   }
+
+  @Test
+  public void clearDateGroupResetsCaptureTimeZones() {
+    WalkerState state = new WalkerState(Date.from(Instant.parse("2012-01-15T10:00:00Z")));
+    state.setTimeZone(new SimpleTimeZone(60 * 60 * 1000, "ApplicationZone"));
+    state.setExplicitTime("10", "00", null, null, null);
+    state.captureDateTime();
+
+    state.clearDateGroup();
+    state.setTimeZone(TimeZone.getTimeZone("UTC"));
+    state.setExplicitTime("10", "00", null, null, null);
+    state.captureDateTime();
+    state.setExplicitDate("7", "20", null, null);
+    state.captureDateTime();
+
+    assertEquals(
+      Date.from(Instant.parse("2012-07-20T10:00:00Z")),
+      state.getDateGroup().getDates().get(0));
+  }
 }
