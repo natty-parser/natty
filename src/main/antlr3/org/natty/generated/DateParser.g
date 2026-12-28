@@ -54,6 +54,22 @@ tokens {
     _logger.fine(message);
     }
   }
+
+  // The candidate token stream may end at "min" in "minivans". Check the
+  // underlying text before committing to a compound instead of the hour alone.
+  private static boolean isWholeMinute(Token token) {
+    if (!(token instanceof CommonToken) || token.getType() != MINUTE) {
+      return false;
+    }
+    CharStream source = token.getInputStream();
+    if (source == null) return false;
+    int next = ((CommonToken) token).getStopIndex() + 1;
+    if (next >= source.size()) return true;
+
+    // CharStream.substring uses inclusive UTF-16 offsets. Allow a surrogate pair.
+    String suffix = source.substring(next, Math.min(next + 1, source.size() - 1));
+    return !Character.isLetter(suffix.codePointAt(0));
+  }
 }
 
 parse
@@ -134,6 +150,13 @@ date_time_alternative
   ;
 
 date_time_alternative_range
+// Test the complete compound before committing to the shared "in ..." prefix.
+options { k=1; }
+  : (compound_relative_time)=> compound_relative_time
+  | single_unit_range
+  ;
+
+single_unit_range
   : (
     // in two days, in 3 or 4 days
     range_direction one=spelled_or_int_optional_prefix
@@ -164,6 +187,24 @@ date_time_alternative_range
          ^(DATE_TIME ^(RELATIVE_DATE ^(SEEK DIRECTION[">"] SEEK_BY["by_day"] $two range_span)))
 
     -> ^(DATE_TIME ^(RELATIVE_DATE ^(SEEK DIRECTION[">"] SEEK_BY["by_day"] $one range_span)))
+  ;
+
+// Only combine "in H hours [and] M minutes" at the start of a candidate.
+// Leave "every ... until ..." to the existing recurrence handling.
+compound_relative_time
+  : {input.index() == 0 && input.LA(1) == IN}? range_direction
+    h=spelled_or_int_optional_prefix WHITE_SPACE {input.LA(1) == HOUR}? hour=range_span
+    WHITE_SPACE (AND WHITE_SPACE)?
+    m=spelled_or_int_optional_prefix WHITE_SPACE {isWholeMinute(input.LT(1))}? minute=range_span
+    // Check gaps consumed by range_direction and number words too.
+    // Periods in abbreviations such as "hr." belong to the unit token.
+    {java.util.stream.IntStream.range(0, input.index())
+        .mapToObj(input::get)
+        .filter(token -> token.getType() == WHITE_SPACE)
+        .map(Token::getText)
+        .noneMatch(gap -> gap.contains(".") || gap.contains("\n") || gap.contains("\r"))}?
+    -> ^(DATE_TIME ^(RELATIVE_DATE ^(SEEK range_direction $h $hour)
+                                  ^(SEEK range_direction $m $minute)))
   ;
 
 range_direction returns [Boolean inclusive]
