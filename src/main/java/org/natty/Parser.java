@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -164,8 +165,10 @@ public class Parser implements Serializable {
     TokenStream lastStream;
     for(TokenStream stream:streams) {
       lastStream = stream;
+      // set as soon as an amount in this stream turns out to be too large to seek by
+      AtomicBoolean amountOverflow = new AtomicBoolean();
       List<Token> tokens = ((NattyTokenSource) stream.getTokenSource()).getTokens();
-      DateGroup group = singleParse(stream, value, referenceDate);
+      DateGroup group = singleParse(stream, value, referenceDate, amountOverflow);
       while((group == null || group.getDates().isEmpty()) && !tokens.isEmpty()) {
         if(group == null || group.getDates().isEmpty()) {
 
@@ -177,7 +180,7 @@ public class Parser implements Serializable {
           while((group == null || group.getDates().isEmpty()) && !endRemovedTokens.isEmpty()) {
             endRemovedTokens = endRemovedTokens.subList(0, endRemovedTokens.size() - 1);
             TokenStream newStream = new CommonTokenStream(new NattyTokenSource(endRemovedTokens));
-            group = singleParse(newStream, value, referenceDate);
+            group = singleParse(newStream, value, referenceDate, amountOverflow);
             lastStream = newStream;
           }
 
@@ -196,7 +199,7 @@ public class Parser implements Serializable {
               }
             }
             TokenStream newStream = new CommonTokenStream(new NattyTokenSource(tokens));
-            group = singleParse(newStream, value, referenceDate);
+            group = singleParse(newStream, value, referenceDate, amountOverflow);
             lastStream = newStream;
           }
         }
@@ -249,9 +252,11 @@ public class Parser implements Serializable {
    * time information (no extraneous tokens)
    *
    * @param stream
+   * @param amountOverflow set to true if an amount is too large to seek by. From then on, results
+   *     that would skip (a part of) a number are ignored
    * @return
    */
-  private DateGroup singleParse(TokenStream stream, String fullText, Date referenceDate) {
+  private DateGroup singleParse(TokenStream stream, String fullText, Date referenceDate, AtomicBoolean amountOverflow) {
     DateGroup group = null;
     List<Token> tokens = ((NattyTokenSource) stream.getTokenSource()).getTokens();
     if(tokens.isEmpty()) return group;
@@ -307,14 +312,34 @@ public class Parser implements Serializable {
 
           group = null;
         }
+        // long numbers consist of several tokens, so a retry may have dropped some or all of the digits
+        else if(amountOverflow.get() && ignoresDigits(group)) {
+          group = null;
+        }
 
       }
 
     } catch(RecognitionException e) {
       _logger.log(Level.FINE, "Could not parse input", e);
+    } catch(ArithmeticException e) {
+      _logger.log(Level.FINE, "Amount too large", e);
+      amountOverflow.set(true);
     }
 
     return group;
+  }
+
+  /**
+   * Determines if the group's text directly follows a number, or ends halfway one. E.g. 'days from now'
+   * in '99999999999 days from now' would be tomorrow.
+   */
+  private static boolean ignoresDigits(DateGroup group) {
+    String prefix = group.getPrefix(Integer.MAX_VALUE).trim();
+    String text = group.getText();
+    String suffix = group.getSuffix(1);
+    return (!prefix.isEmpty() && Character.isDigit(prefix.charAt(prefix.length() - 1))) ||
+      (!text.isEmpty() && Character.isDigit(text.charAt(text.length() - 1)) &&
+        !suffix.isEmpty() && Character.isDigit(suffix.charAt(0)));
   }
 
   /**

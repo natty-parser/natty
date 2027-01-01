@@ -27,3 +27,6 @@ For versions before 1.1.5, see the [version overview](README.md#versions) and th
 
 - Exception when parsing short time spans such as `20 seconds`.
   ([#149](https://github.com/natty-parser/natty/issues/149))
+- Exception when the amount of a time span is too large, as in `in 99999999999 minutes`. Such a span
+  is now ignored, and other dates in the text are still found.
+  ([#162](https://github.com/natty-parser/natty/pull/162))
