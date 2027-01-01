@@ -1,5 +1,6 @@
 package org.natty;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -235,10 +236,12 @@ public class WalkerState {
    * @param seekAmount the amount to seek. May be an integer or a decimal value (e.g., "1.5")
    *
    * @param span the span to seek by, one of DAY, WEEK, MONTH, YEAR, HOUR, MINUTE, SECOND
+   *
+   * @throws ArithmeticException if the amount is too large to seek by
    */
   public void seekBySpan(String direction, String seekAmount, String span) {
     if(span.startsWith(SEEK_PREFIX)) span = span.substring(3);
-    int seekAmountInt = Integer.parseInt(seekAmount);
+    int seekAmountInt = new BigInteger(seekAmount).intValueExact();
     assert direction.equals(DIR_LEFT) || direction.equals(DIR_RIGHT);
     assert span.equals(DAY) || span.equals(WEEK) || span.equals(FORTNIGHT) || span.equals(MONTH) ||
         span.equals(YEAR) || span.equals(HOUR) || span.equals(MINUTE) ||
@@ -267,7 +270,7 @@ public class WalkerState {
                       null;
 
     if (span.equals(FORTNIGHT)) {
-      seekAmountInt *= 2; // a fortnight is two weeks
+      seekAmountInt = Math.multiplyExact(seekAmountInt, 2); // a fortnight is two weeks
     }
     if(field > 0) {
       _calendar.add(field, seekAmountInt * sign);
