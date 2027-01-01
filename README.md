@@ -21,6 +21,8 @@ Originally written by Joe Stelmach at https://github.com/joestelmach/natty and d
 
 ### Versions
 
+See the [release notes](RELEASE_NOTES.md) for the changes per version, starting with 1.1.5.
+
 Besides the package, maven coordinates, and bugfixes this project still behaves pretty much the same as the original thing.
 
  - 1.1.3: a few small feature requests only 
